@@ -66,6 +66,46 @@ test("different seeds produce different worlds", () => {
   assert.notDeepEqual(generateWorld("724193"), generateWorld("724194"));
 });
 
+test("rivers follow connected drainage routes and lakes occupy inland basins", () => {
+  const world = generateWorld("724193");
+  const width = world[0].length;
+  const riverTiles = world.flat().filter((tile) => tile.waterFeature === "river");
+  const lakeTiles = world.flat().filter((tile) => tile.waterFeature === "lake");
+
+  assert(riverTiles.length > 0);
+  assert(lakeTiles.length > 0);
+
+  for (let y = 0; y < world.length; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const tile = world[y][x];
+      if (tile.waterFeature === "lake") {
+        assert.notEqual(tile.terrain, "ocean");
+        assert.notEqual(tile.terrain, "beach");
+      }
+      if (tile.waterFeature !== "river") continue;
+
+      assert(tile.flowTo !== null);
+      assert(tile.riverWidth >= 1 && tile.riverWidth <= 3);
+      const nextX = tile.flowTo % width;
+      const nextY = Math.floor(tile.flowTo / width);
+      assert(Math.abs(nextX - x) <= 1 && Math.abs(nextY - y) <= 1);
+
+      const visited = new Set();
+      let current = tile;
+      while (current.waterFeature === "river") {
+        const index = current.flowTo;
+        assert(index !== null && !visited.has(index), "river drainage must not loop");
+        visited.add(index);
+        current = world[Math.floor(index / width)][index % width];
+      }
+      assert(
+        current.terrain === "ocean" || current.waterFeature === "lake",
+        "river channels should reach the ocean or a lake",
+      );
+    }
+  }
+});
+
 test("neighboring climate values transition smoothly", () => {
   const world = generateWorld("724193");
   let temperatureDifference = 0;

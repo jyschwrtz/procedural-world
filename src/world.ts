@@ -23,6 +23,8 @@ export type Biome =
   | "desert"
   | "alpine";
 
+export type WaterFeature = "none" | "river" | "lake";
+
 export interface WorldTile {
   terrain: Terrain;
   biome: Biome;
@@ -31,6 +33,9 @@ export interface WorldTile {
   moisture: number;
   vegetationDensity: number;
   vegetationPattern: number;
+  waterFeature: WaterFeature;
+  riverWidth: number;
+  flowTo: number | null;
 }
 
 export type World = WorldTile[][];
@@ -60,6 +65,23 @@ const BIOME_THRESHOLDS = {
   forestMoisture: 0.62,
 };
 
+const HYDROLOGY_PARAMETERS = {
+  depressionDepth: 0.035,
+  minimumLakeTiles: 3,
+  riverCatchmentRatio: 0.012,
+};
+
+const DRAINAGE_NEIGHBORS: readonly [number, number][] = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+
 interface Ellipse {
   centerX: number;
   centerY: number;
@@ -74,6 +96,67 @@ interface Landmass extends Ellipse {
 
 interface Bay extends Ellipse {
   depth: number;
+}
+
+interface ElevationQueueEntry {
+  index: number;
+  level: number;
+}
+
+class ElevationQueue {
+  private entries: ElevationQueueEntry[] = [];
+
+  get length(): number {
+    return this.entries.length;
+  }
+
+  push(entry: ElevationQueueEntry): void {
+    let index = this.entries.length;
+    this.entries.push(entry);
+    while (index > 0) {
+      const parentIndex = Math.floor((index - 1) / 2);
+      const parent = this.entries[parentIndex];
+      if (parent.level < entry.level || (parent.level === entry.level && parent.index < entry.index)) {
+        break;
+      }
+      this.entries[index] = parent;
+      index = parentIndex;
+    }
+    this.entries[index] = entry;
+  }
+
+  pop(): ElevationQueueEntry | undefined {
+    const first = this.entries[0];
+    const last = this.entries.pop();
+    if (!first || !last || this.entries.length === 0) return first;
+
+    let index = 0;
+    while (true) {
+      const leftIndex = index * 2 + 1;
+      const rightIndex = leftIndex + 1;
+      if (leftIndex >= this.entries.length) break;
+
+      let childIndex = leftIndex;
+      const left = this.entries[leftIndex];
+      const right = this.entries[rightIndex];
+      if (
+        right &&
+        (right.level < left.level ||
+          (right.level === left.level && right.index < left.index))
+      ) {
+        childIndex = rightIndex;
+      }
+
+      const child = this.entries[childIndex];
+      if (last.level < child.level || (last.level === child.level && last.index < child.index)) {
+        break;
+      }
+      this.entries[index] = child;
+      index = childIndex;
+    }
+    this.entries[index] = last;
+    return first;
+  }
 }
 
 function smoothstep(value: number): number {
@@ -170,6 +253,154 @@ function ellipseDistance(
     (rotatedX / landmass.radiusX) ** 2 +
     (rotatedY / landmass.radiusY) ** 2,
   );
+}
+
+function addHydrology(world: World): void {
+  const height = world.length;
+  const width = world[0]?.length ?? 0;
+  const tileCount = width * height;
+  const elevations = new Float64Array(tileCount);
+  const filledElevations = new Float64Array(tileCount).fill(Number.POSITIVE_INFINITY);
+  const visited = new Uint8Array(tileCount);
+  const parent = new Int32Array(tileCount).fill(-1);
+  const landIndices: number[] = [];
+  let landTileCount = 0;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const tile = world[y][x];
+      elevations[index] = tile.elevation;
+      if (tile.terrain !== "ocean") landIndices.push(index);
+      if (tile.terrain !== "ocean" && tile.terrain !== "beach") landTileCount += 1;
+    }
+  }
+
+  const queue = new ElevationQueue();
+  for (let index = 0; index < tileCount; index += 1) {
+    if (world[Math.floor(index / width)][index % width].terrain !== "ocean") continue;
+    visited[index] = 1;
+    filledElevations[index] = elevations[index];
+    queue.push({ index, level: elevations[index] });
+  }
+
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (!current) break;
+    const currentX = current.index % width;
+    const currentY = Math.floor(current.index / width);
+
+    for (const [offsetX, offsetY] of DRAINAGE_NEIGHBORS) {
+      const nextX = currentX + offsetX;
+      const nextY = currentY + offsetY;
+      if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
+
+      const nextIndex = nextY * width + nextX;
+      if (visited[nextIndex]) continue;
+
+      visited[nextIndex] = 1;
+      parent[nextIndex] = current.index;
+      const nextLevel = Math.max(elevations[nextIndex], current.level + 0.00001);
+      filledElevations[nextIndex] = nextLevel;
+      queue.push({ index: nextIndex, level: nextLevel });
+    }
+  }
+
+  const downstream = new Int32Array(tileCount).fill(-1);
+  const depressionCandidates = new Uint8Array(tileCount);
+  for (const index of landIndices) {
+    const x = index % width;
+    const y = Math.floor(index / width);
+    let target = -1;
+    let steepestDrop = 0;
+
+    for (const [offsetX, offsetY] of DRAINAGE_NEIGHBORS) {
+      const nextX = x + offsetX;
+      const nextY = y + offsetY;
+      if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
+
+      const nextIndex = nextY * width + nextX;
+      const drop = filledElevations[index] - filledElevations[nextIndex];
+      const distance = offsetX !== 0 && offsetY !== 0 ? Math.SQRT2 : 1;
+      const slope = drop / distance;
+      if (slope > steepestDrop) {
+        steepestDrop = slope;
+        target = nextIndex;
+      }
+    }
+
+    downstream[index] = target >= 0 ? target : parent[index];
+    const tile = world[y][x];
+    depressionCandidates[index] =
+      tile.terrain !== "beach" &&
+      filledElevations[index] - elevations[index] >= HYDROLOGY_PARAMETERS.depressionDepth
+        ? 1
+        : 0;
+  }
+
+  const lakes = new Uint8Array(tileCount);
+  const checked = new Uint8Array(tileCount);
+  for (const start of landIndices) {
+    if (!depressionCandidates[start] || checked[start]) continue;
+
+    const component = [start];
+    checked[start] = 1;
+    for (let cursor = 0; cursor < component.length; cursor += 1) {
+      const index = component[cursor];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      for (const [offsetX, offsetY] of DRAINAGE_NEIGHBORS) {
+        const nextX = x + offsetX;
+        const nextY = y + offsetY;
+        if (nextX < 0 || nextX >= width || nextY < 0 || nextY >= height) continue;
+
+        const nextIndex = nextY * width + nextX;
+        if (!depressionCandidates[nextIndex] || checked[nextIndex]) continue;
+        checked[nextIndex] = 1;
+        component.push(nextIndex);
+      }
+    }
+
+    if (component.length >= HYDROLOGY_PARAMETERS.minimumLakeTiles) {
+      for (const index of component) lakes[index] = 1;
+    }
+  }
+
+  const accumulation = new Float64Array(tileCount);
+  for (const index of landIndices) {
+    const tile = world[Math.floor(index / width)][index % width];
+    accumulation[index] =
+      tile.terrain === "beach" ? 0.2 : 0.65 + tile.moisture * 0.7;
+  }
+
+  landIndices.sort(
+    (first, second) =>
+      filledElevations[second] - filledElevations[first] || first - second,
+  );
+  for (const index of landIndices) {
+    const target = downstream[index];
+    if (target >= 0) accumulation[target] += accumulation[index];
+  }
+
+  const riverThreshold = Math.max(
+    8,
+    landTileCount * HYDROLOGY_PARAMETERS.riverCatchmentRatio,
+  );
+  for (let index = 0; index < tileCount; index += 1) {
+    const tile = world[Math.floor(index / width)][index % width];
+    tile.flowTo = downstream[index] >= 0 ? downstream[index] : null;
+    if (lakes[index]) {
+      tile.waterFeature = "lake";
+    } else if (tile.terrain !== "ocean" && accumulation[index] >= riverThreshold) {
+      tile.waterFeature = "river";
+      tile.riverWidth =
+        accumulation[index] >= riverThreshold * 5
+          ? 3
+          : accumulation[index] >= riverThreshold * 2
+            ? 2
+            : 1;
+    }
+  }
 }
 
 export function generateWorld(seed: string): World {
@@ -333,6 +564,9 @@ export function generateWorld(seed: string): World {
           moisture,
           vegetationDensity: 0,
           vegetationPattern: 0,
+          waterFeature: "none",
+          riverWidth: 0,
+          flowTo: null,
         });
         continue;
       }
@@ -347,6 +581,9 @@ export function generateWorld(seed: string): World {
           moisture,
           vegetationDensity: 0,
           vegetationPattern: 0,
+          waterFeature: "none",
+          riverWidth: 0,
+          flowTo: null,
         });
         continue;
       }
@@ -390,10 +627,14 @@ export function generateWorld(seed: string): World {
           sampleX / CLIMATE_PARAMETERS.vegetationScale + 47,
           sampleY / CLIMATE_PARAMETERS.vegetationScale - 13,
         ),
+        waterFeature: "none",
+        riverWidth: 0,
+        flowTo: null,
       });
     }
     world.push(row);
   }
 
+  addHydrology(world);
   return world;
 }

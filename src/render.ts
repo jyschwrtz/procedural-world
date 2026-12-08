@@ -1,6 +1,7 @@
 import type { Biome, World } from "./world.js";
 
 const PIXELS_PER_TILE = 8;
+const LAKE_COLOR: [number, number, number] = [62, 132, 147];
 
 const COLORS: Record<Biome, [number, number, number]> = {
   ocean: [47, 111, 126],
@@ -47,7 +48,9 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
       const tile = world[y][x];
       const hasVegetation = tile.vegetationPattern > 1 - tile.vegetationDensity;
       const color =
-        (hasVegetation && VEGETATION_COLORS[tile.biome]) || COLORS[tile.biome];
+        tile.waterFeature === "lake"
+          ? LAKE_COLOR
+          : (hasVegetation && VEGETATION_COLORS[tile.biome]) || COLORS[tile.biome];
       const reliefShade =
         tile.terrain === "ocean" || tile.terrain === "beach"
           ? 0
@@ -66,4 +69,25 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
   context.imageSmoothingEnabled = false;
   context.putImageData(image, 0, 0);
   context.drawImage(canvas, 0, 0, width, height, 0, 0, canvas.width, canvas.height);
+
+  context.save();
+  context.scale(PIXELS_PER_TILE, PIXELS_PER_TILE);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.strokeStyle = "#5ba2af";
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const tile = world[y][x];
+      if (tile.waterFeature !== "river" || tile.flowTo === null) continue;
+
+      const nextX = tile.flowTo % width;
+      const nextY = Math.floor(tile.flowTo / width);
+      context.lineWidth = 0.35 + tile.riverWidth * 0.25;
+      context.beginPath();
+      context.moveTo(x + 0.5, y + 0.5);
+      context.lineTo(nextX + 0.5, nextY + 0.5);
+      context.stroke();
+    }
+  }
+  context.restore();
 }
