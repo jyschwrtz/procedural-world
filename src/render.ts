@@ -1,6 +1,6 @@
 import type { Terrain, World } from "./world.js";
 
-const PIXELS_PER_TILE = 4;
+const PIXELS_PER_TILE = 8;
 
 const COLORS: Record<Terrain, [number, number, number]> = {
   ocean: [47, 111, 126],

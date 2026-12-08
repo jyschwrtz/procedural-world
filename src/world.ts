@@ -1,6 +1,6 @@
 import { createNoise, createRandom } from "./random.js";
 
-export const WORLD_SIZE = 200;
+export const WORLD_SIZE = 100;
 const REFERENCE_WORLD_SIZE = 100;
 
 export type Terrain = "ocean" | "beach" | "grassland" | "forest" | "mountain";
