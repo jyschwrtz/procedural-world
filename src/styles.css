@@ -114,13 +114,16 @@ canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelate
 .terrain-legend { list-style: none; padding: 0; margin: 13px 0 0; }
 .terrain-legend li { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 9px; min-height: 31px; color: #d0d6ca; font-size: 11px; }
 .terrain-swatch { width: 11px; height: 11px; border: 1px solid rgba(255,255,255,.16); border-radius: 2px; }
-.terrain-swatch.ocean { background: #397c88; }
-.terrain-swatch.beach { background: #d3b779; }
+.terrain-swatch.ocean { background: #2f6f7e; }
+.terrain-swatch.beach { background: #cfb780; }
+.terrain-swatch.tundra { background: #a6b5a5; }
+.terrain-swatch.taiga { background: #4a755b; }
+.terrain-swatch.temperate-forest { background: #38704c; }
+.terrain-swatch.rainforest { background: #265e3a; }
 .terrain-swatch.grassland { background: #92ae70; }
-.terrain-swatch.forest { background: #3c7854; }
-.terrain-swatch.hills { background: #ae9964; }
-.terrain-swatch.highlands { background: #769183; }
-.terrain-swatch.mountain { background: #a2a796; }
+.terrain-swatch.savanna { background: #b59e53; }
+.terrain-swatch.desert { background: #cfac6f; }
+.terrain-swatch.alpine { background: #a6a9a0; }
 .terrain-note { color: #728078; font-size: 7px; letter-spacing: .45px; }
 .panel-footer { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 18px; border-top: 1px solid #2c3b35; }
 .sparkle { color: #c2d18f; font-size: 16px; }

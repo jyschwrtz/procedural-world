@@ -7,14 +7,30 @@ export type Terrain =
   | "ocean"
   | "beach"
   | "grassland"
-  | "forest"
   | "hills"
   | "highlands"
   | "mountain";
 
+export type Biome =
+  | "ocean"
+  | "beach"
+  | "tundra"
+  | "taiga"
+  | "temperate-forest"
+  | "rainforest"
+  | "grassland"
+  | "savanna"
+  | "desert"
+  | "alpine";
+
 export interface WorldTile {
   terrain: Terrain;
+  biome: Biome;
   elevation: number;
+  temperature: number;
+  moisture: number;
+  vegetationDensity: number;
+  vegetationPattern: number;
 }
 
 export type World = WorldTile[][];
@@ -23,8 +39,25 @@ const TERRAIN_THRESHOLDS = {
   hills: 0.39,
   highlands: 0.57,
   mountain: 0.72,
-  forestRegion: 0.58,
-  forestMaxElevation: 0.62,
+};
+
+const CLIMATE_PARAMETERS = {
+  polarFalloff: 0.72,
+  temperatureNoise: 0.22,
+  elevationCooling: 0.3,
+  moistureBase: 0.05,
+  moistureNoise: 0.78,
+  coastalMoisture: 0.16,
+  vegetationScale: 2.5,
+};
+
+const BIOME_THRESHOLDS = {
+  alpineElevation: 0.84,
+  coldTemperature: 0.28,
+  coolTemperature: 0.43,
+  warmTemperature: 0.68,
+  dryMoisture: 0.28,
+  forestMoisture: 0.62,
 };
 
 interface Ellipse {
@@ -76,6 +109,52 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
+function temperatureAt(sampleY: number, elevation: number, noise: number): number {
+  const latitude = sampleY / (WORLD_SIZE - 1);
+  const baseTemperature = 1 - Math.abs(latitude * 2 - 1) * CLIMATE_PARAMETERS.polarFalloff;
+  return clamp(
+    baseTemperature +
+      (noise - 0.5) * CLIMATE_PARAMETERS.temperatureNoise -
+      elevation * CLIMATE_PARAMETERS.elevationCooling,
+    0,
+    1,
+  );
+}
+
+function classifyBiome(temperature: number, moisture: number, elevation: number): Biome {
+  if (elevation >= BIOME_THRESHOLDS.alpineElevation) return "alpine";
+  if (temperature < BIOME_THRESHOLDS.coldTemperature) {
+    return moisture > 0.46 ? "taiga" : "tundra";
+  }
+  if (temperature < BIOME_THRESHOLDS.coolTemperature) {
+    return moisture > 0.5 ? "taiga" : "tundra";
+  }
+  if (temperature > BIOME_THRESHOLDS.warmTemperature) {
+    if (moisture < BIOME_THRESHOLDS.dryMoisture) return "desert";
+    if (moisture < BIOME_THRESHOLDS.forestMoisture) return "savanna";
+    return "rainforest";
+  }
+  if (moisture < BIOME_THRESHOLDS.dryMoisture) return "desert";
+  if (moisture > BIOME_THRESHOLDS.forestMoisture) return "temperate-forest";
+  return "grassland";
+}
+
+function vegetationDensityFor(biome: Biome, moisture: number): number {
+  const baseDensity: Record<Biome, number> = {
+    ocean: 0,
+    beach: 0,
+    tundra: 0.1,
+    taiga: 0.62,
+    "temperate-forest": 0.72,
+    rainforest: 0.9,
+    grassland: 0.16,
+    savanna: 0.34,
+    desert: 0.04,
+    alpine: 0.08,
+  };
+  return clamp(baseDensity[biome] + (moisture - 0.5) * 0.2, 0, 1);
+}
+
 function ellipseDistance(
   x: number,
   y: number,
@@ -99,8 +178,10 @@ export function generateWorld(seed: string): World {
   const detailNoise = createNoise(`${seed}:detail`);
   const microNoise = createNoise(`${seed}:micro`);
   const elevationNoise = createNoise(`${seed}:elevation`);
-  const regionNoise = createNoise(`${seed}:regions`);
   const ridgeNoise = createNoise(`${seed}:ridges`);
+  const temperatureNoise = createNoise(`${seed}:temperature`);
+  const moistureNoise = createNoise(`${seed}:moisture`);
+  const vegetationNoise = createNoise(`${seed}:vegetation`);
   const random = createRandom(`${seed}:landmarks`);
   const rangeAngle = createRandom(`${seed}:range-direction`)() * Math.PI;
   const rangeCosine = Math.cos(rangeAngle);
@@ -206,6 +287,8 @@ export function generateWorld(seed: string): World {
     for (let x = 0; x < WORLD_SIZE; x += 1) {
       const sampleX = x / scale;
       const sampleY = y / scale;
+      const temperatureField = multiScaleNoise(temperatureNoise, sampleX, sampleY);
+      const moistureField = multiScaleNoise(moistureNoise, sampleX, sampleY);
       let landScore = Number.NEGATIVE_INFINITY;
       for (let index = 0; index < landmasses.length; index += 1) {
         const landmass = landmasses[index];
@@ -231,32 +314,57 @@ export function generateWorld(seed: string): World {
         (fineShape - 0.5) * 0.24 +
         (microShape - 0.5) * 0.15;
       const coastline = 0.18 - landScore - boundaryNoise;
+      const inlandness = smoothstep((landScore - 0.12) / 0.72);
+      const moisture = clamp(
+        CLIMATE_PARAMETERS.moistureBase +
+          moistureField * CLIMATE_PARAMETERS.moistureNoise +
+          (1 - inlandness) * CLIMATE_PARAMETERS.coastalMoisture,
+        0,
+        1,
+      );
 
       if (coastline > 0.035) {
-        row.push({ terrain: "ocean", elevation: -0.15 });
+        const elevation = -0.15;
+        row.push({
+          terrain: "ocean",
+          biome: "ocean",
+          elevation,
+          temperature: temperatureAt(sampleY, elevation, temperatureField),
+          moisture,
+          vegetationDensity: 0,
+          vegetationPattern: 0,
+        });
         continue;
       }
 
       if (coastline > -0.07) {
-        row.push({ terrain: "beach", elevation: 0.04 });
+        const elevation = 0.04;
+        row.push({
+          terrain: "beach",
+          biome: "beach",
+          elevation,
+          temperature: temperatureAt(sampleY, elevation, temperatureField),
+          moisture,
+          vegetationDensity: 0,
+          vegetationPattern: 0,
+        });
         continue;
       }
 
       const elevationField = multiScaleNoise(elevationNoise, sampleX, sampleY);
-      const forestRegion = multiScaleNoise(regionNoise, sampleX, sampleY);
       const offsetX = sampleX - centerX / scale;
       const offsetY = sampleY - centerY / scale;
       const rangeX = offsetX * rangeCosine + offsetY * rangeSine;
       const rangeY = -offsetX * rangeSine + offsetY * rangeCosine;
       const ridgeSignal = ridgeNoise(rangeX / 24, rangeY / 8);
       const ridgeStrength = 1 - Math.abs(ridgeSignal * 2 - 1);
-      const inlandness = smoothstep((landScore - 0.12) / 0.72);
       const ridgeLift = Math.max(0, ridgeStrength - 0.58) * 0.65;
       const elevation = clamp(
         0.07 + inlandness * 0.3 + elevationField * 0.5 + ridgeLift,
         0,
         1,
       );
+      const temperature = temperatureAt(sampleY, elevation, temperatureField);
 
       let terrain: Terrain;
       if (elevation >= TERRAIN_THRESHOLDS.mountain) {
@@ -269,14 +377,20 @@ export function generateWorld(seed: string): World {
         terrain = "grassland";
       }
 
-      if (
-        elevation < TERRAIN_THRESHOLDS.forestMaxElevation &&
-        forestRegion > TERRAIN_THRESHOLDS.forestRegion
-      ) {
-        terrain = "forest";
-      }
+      const biome = classifyBiome(temperature, moisture, elevation);
 
-      row.push({ terrain, elevation });
+      row.push({
+        terrain,
+        biome,
+        elevation,
+        temperature,
+        moisture,
+        vegetationDensity: vegetationDensityFor(biome, moisture),
+        vegetationPattern: vegetationNoise(
+          sampleX / CLIMATE_PARAMETERS.vegetationScale + 47,
+          sampleY / CLIMATE_PARAMETERS.vegetationScale - 13,
+        ),
+      });
     }
     world.push(row);
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { generateWorld, WORLD_SIZE } from "../dist/world.js";
 
-test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every terrain type`, () => {
+test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every landform`, () => {
   const world = generateWorld("724193");
   assert.equal(world.length, WORLD_SIZE);
   assert(world.every((row) => row.length === WORLD_SIZE));
@@ -12,12 +12,24 @@ test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every t
   assert.deepEqual(world, generateWorld("724193"));
 
   const terrain = new Set(world.flat().map((tile) => tile.terrain));
-  for (const kind of ["ocean", "beach", "grassland", "forest", "hills", "highlands", "mountain"]) {
+  for (const kind of ["ocean", "beach", "grassland", "hills", "highlands", "mountain"]) {
     assert(terrain.has(kind), `missing terrain type: ${kind}`);
   }
 
   for (const tile of world.flat()) {
     assert(Number.isFinite(tile.elevation));
+    assert(Number.isFinite(tile.temperature) && tile.temperature >= 0 && tile.temperature <= 1);
+    assert(Number.isFinite(tile.moisture) && tile.moisture >= 0 && tile.moisture <= 1);
+    assert(
+      Number.isFinite(tile.vegetationDensity) &&
+        tile.vegetationDensity >= 0 &&
+        tile.vegetationDensity <= 1,
+    );
+    assert(
+      Number.isFinite(tile.vegetationPattern) &&
+        tile.vegetationPattern >= 0 &&
+        tile.vegetationPattern <= 1,
+    );
     if (tile.terrain === "ocean") {
       assert(tile.elevation < 0);
     } else {
@@ -26,8 +38,59 @@ test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every t
   }
 });
 
+test("climate produces the expected biome range across seeds", () => {
+  const biomes = new Set(
+    ["724193", "724194", "isles-1", "isles-2"]
+      .flatMap((seed) => generateWorld(seed))
+      .flat()
+      .map((tile) => tile.biome),
+  );
+
+  for (const biome of [
+    "ocean",
+    "beach",
+    "tundra",
+    "taiga",
+    "temperate-forest",
+    "rainforest",
+    "grassland",
+    "savanna",
+    "desert",
+    "alpine",
+  ]) {
+    assert(biomes.has(biome), `missing biome: ${biome}`);
+  }
+});
+
 test("different seeds produce different worlds", () => {
   assert.notDeepEqual(generateWorld("724193"), generateWorld("724194"));
+});
+
+test("neighboring climate values transition smoothly", () => {
+  const world = generateWorld("724193");
+  let temperatureDifference = 0;
+  let moistureDifference = 0;
+  let neighborPairs = 0;
+
+  for (let y = 0; y < world.length; y += 1) {
+    for (let x = 0; x < world[y].length; x += 1) {
+      const tile = world[y][x];
+      if (tile.terrain === "ocean" || tile.terrain === "beach") continue;
+
+      for (const [nextX, nextY] of [[x + 1, y], [x, y + 1]]) {
+        if (nextX >= world[y].length || nextY >= world.length) continue;
+        const neighbor = world[nextY][nextX];
+        if (neighbor.terrain === "ocean" || neighbor.terrain === "beach") continue;
+
+        temperatureDifference += Math.abs(tile.temperature - neighbor.temperature);
+        moistureDifference += Math.abs(tile.moisture - neighbor.moisture);
+        neighborPairs += 1;
+      }
+    }
+  }
+
+  assert(temperatureDifference / neighborPairs < 0.05);
+  assert(moistureDifference / neighborPairs < 0.06);
 });
 
 test("neighboring land elevations transition smoothly", () => {

@@ -1,15 +1,29 @@
-import type { Terrain, World } from "./world.js";
+import type { Biome, World } from "./world.js";
 
 const PIXELS_PER_TILE = 8;
 
-const COLORS: Record<Terrain, [number, number, number]> = {
+const COLORS: Record<Biome, [number, number, number]> = {
   ocean: [47, 111, 126],
   beach: [207, 183, 128],
+  tundra: [166, 181, 165],
+  taiga: [74, 117, 91],
+  "temperate-forest": [56, 112, 76],
+  rainforest: [38, 94, 58],
   grassland: [137, 171, 108],
-  forest: [53, 112, 77],
-  hills: [174, 153, 100],
-  highlands: [118, 145, 131],
-  mountain: [157, 162, 145],
+  savanna: [181, 158, 83],
+  desert: [207, 172, 111],
+  alpine: [166, 169, 160],
+};
+
+const VEGETATION_COLORS: Partial<Record<Biome, [number, number, number]>> = {
+  tundra: [133, 153, 142],
+  taiga: [39, 82, 61],
+  "temperate-forest": [30, 82, 51],
+  rainforest: [19, 70, 43],
+  grassland: [103, 140, 78],
+  savanna: [137, 119, 53],
+  desert: [160, 128, 77],
+  alpine: [126, 133, 128],
 };
 
 function hash(x: number, y: number): number {
@@ -30,13 +44,19 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const terrain = world[y][x].terrain;
-      const color = COLORS[terrain];
-      const variation = (hash(x, y) % 17) - 8;
+      const tile = world[y][x];
+      const hasVegetation = tile.vegetationPattern > 1 - tile.vegetationDensity;
+      const color =
+        (hasVegetation && VEGETATION_COLORS[tile.biome]) || COLORS[tile.biome];
+      const reliefShade =
+        tile.terrain === "ocean" || tile.terrain === "beach"
+          ? 0
+          : Math.round((tile.elevation - 0.45) * 16);
+      const variation = (hash(x, y) % 17) - 8 + reliefShade;
       const offset = (y * width + x) * 4;
-      image.data[offset] = color[0] + variation;
-      image.data[offset + 1] = color[1] + variation;
-      image.data[offset + 2] = color[2] + variation;
+      image.data[offset] = Math.max(0, Math.min(255, color[0] + variation));
+      image.data[offset + 1] = Math.max(0, Math.min(255, color[1] + variation));
+      image.data[offset + 2] = Math.max(0, Math.min(255, color[2] + variation));
       image.data[offset + 3] = 255;
     }
   }
