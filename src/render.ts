@@ -2,6 +2,8 @@ import type { Biome, World } from "./world.js";
 
 const PIXELS_PER_TILE = 8;
 const LAKE_COLOR: [number, number, number] = [62, 132, 147];
+const RIVER_LOWLAND_COLOR: [number, number, number] = [55, 121, 145];
+const RIVER_HIGHLAND_COLOR: [number, number, number] = [161, 211, 201];
 
 const COLORS: Record<Biome, [number, number, number]> = {
   ocean: [47, 111, 126],
@@ -31,6 +33,14 @@ function hash(x: number, y: number): number {
   let value = Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263);
   value = Math.imul(value ^ (value >>> 13), 1274126177);
   return (value ^ (value >>> 16)) >>> 0;
+}
+
+function riverColorAtElevation(elevation: number): string {
+  const blend = Math.max(0, Math.min(1, (elevation - 0.05) / 0.55));
+  const color = RIVER_LOWLAND_COLOR.map((channel, index) =>
+    Math.round(channel + (RIVER_HIGHLAND_COLOR[index] - channel) * blend),
+  );
+  return `rgb(${color.join(",")})`;
 }
 
 export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
@@ -74,7 +84,6 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
   context.scale(PIXELS_PER_TILE, PIXELS_PER_TILE);
   context.lineCap = "round";
   context.lineJoin = "round";
-  context.strokeStyle = "#5ba2af";
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const tile = world[y][x];
@@ -82,6 +91,8 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
 
       const nextX = tile.flowTo % width;
       const nextY = Math.floor(tile.flowTo / width);
+      const downstream = world[nextY][nextX];
+      context.strokeStyle = riverColorAtElevation((tile.elevation + downstream.elevation) / 2);
       context.lineWidth = 0.35 + tile.riverWidth * 0.25;
       context.beginPath();
       context.moveTo(x + 0.5, y + 0.5);
