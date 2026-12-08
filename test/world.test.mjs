@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateWorld } from "../dist/world.js";
+import { generateWorld, WORLD_SIZE } from "../dist/world.js";
 
-test("generates a reproducible 100 by 100 island with every terrain type", () => {
+test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every terrain type`, () => {
   const world = generateWorld("724193");
-  assert.equal(world.length, 100);
-  assert(world.every((row) => row.length === 100));
+  assert.equal(world.length, WORLD_SIZE);
+  assert(world.every((row) => row.length === WORLD_SIZE));
   assert(world[0].every((tile) => tile === "ocean"));
   assert(world.at(-1).every((tile) => tile === "ocean"));
   assert(world.every((row) => row[0] === "ocean" && row.at(-1) === "ocean"));
@@ -21,10 +21,43 @@ test("different seeds produce different worlds", () => {
   assert.notDeepEqual(generateWorld("724193"), generateWorld("724194"));
 });
 
+test("the coastline has frequent, irregular inlets", () => {
+  const world = generateWorld("724193");
+  let landTiles = 0;
+  let shorelineTiles = 0;
+
+  for (let y = 1; y < world.length - 1; y += 1) {
+    for (let x = 1; x < world[y].length - 1; x += 1) {
+      if (world[y][x] === "ocean") continue;
+      landTiles += 1;
+      if (
+        world[y - 1][x] === "ocean" ||
+        world[y + 1][x] === "ocean" ||
+        world[y][x - 1] === "ocean" ||
+        world[y][x + 1] === "ocean"
+      ) {
+        shorelineTiles += 1;
+      }
+    }
+  }
+
+  assert(shorelineTiles / landTiles > 0.05);
+});
+
+test("island land area varies significantly by seed", () => {
+  const landAreas = Array.from({ length: 12 }, (_, index) =>
+    generateWorld(`size-${index}`).flat().filter((tile) => tile !== "ocean").length,
+  );
+  const sizeRatio = Math.max(...landAreas) / Math.min(...landAreas);
+
+  assert(sizeRatio > 1.6);
+});
+
 test("some seeds produce smaller, separate offshore islands", () => {
   const hasOffshoreLand = ["isles-1", "isles-2", "isles-3", "isles-4"].some((seed) => {
     const world = generateWorld(seed);
     const width = world[0].length;
+    const totalTiles = world.length * width;
     const visited = new Set();
     const landmassSizes = [];
 
@@ -68,8 +101,8 @@ test("some seeds produce smaller, separate offshore islands", () => {
       }
     }
 
-    return landmassSizes.some((size) => size > 1000) &&
-      landmassSizes.some((size) => size < 300);
+    return landmassSizes.some((size) => size > totalTiles * 0.1) &&
+      landmassSizes.some((size) => size < totalTiles * 0.03);
   });
 
   assert(hasOffshoreLand, "expected at least one seed to generate a smaller offshore island");

@@ -1,5 +1,7 @@
 import type { Terrain, World } from "./world.js";
 
+const PIXELS_PER_TILE = 4;
+
 const COLORS: Record<Terrain, [number, number, number]> = {
   ocean: [47, 111, 126],
   beach: [207, 183, 128],
@@ -37,8 +39,8 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
     }
   }
 
-  canvas.width = width * 8;
-  canvas.height = height * 8;
+  canvas.width = width * PIXELS_PER_TILE;
+  canvas.height = height * PIXELS_PER_TILE;
   context.imageSmoothingEnabled = false;
   context.putImageData(image, 0, 0);
   context.drawImage(canvas, 0, 0, width, height, 0, 0, canvas.width, canvas.height);

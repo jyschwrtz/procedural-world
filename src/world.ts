@@ -1,17 +1,30 @@
 import { createNoise, createRandom } from "./random.js";
 
-export const WORLD_SIZE = 100;
+export const WORLD_SIZE = 200;
+const REFERENCE_WORLD_SIZE = 100;
 
 export type Terrain = "ocean" | "beach" | "grassland" | "forest" | "mountain";
 export type World = Terrain[][];
 
-interface Landmass {
+interface Ellipse {
   centerX: number;
   centerY: number;
   radiusX: number;
   radiusY: number;
   rotation: number;
+}
+
+interface Landmass extends Ellipse {
   warp: number;
+}
+
+interface Bay extends Ellipse {
+  depth: number;
+}
+
+function smoothstep(value: number): number {
+  const clamped = Math.max(0, Math.min(1, value));
+  return clamped * clamped * (3 - 2 * clamped);
 }
 
 function fractalNoise(
@@ -29,7 +42,7 @@ function fractalNoise(
 function ellipseDistance(
   x: number,
   y: number,
-  landmass: Landmass,
+  landmass: Ellipse,
 ): number {
   const dx = x - landmass.centerX;
   const dy = y - landmass.centerY;
@@ -47,13 +60,16 @@ export function generateWorld(seed: string): World {
   const warpNoise = createNoise(`${seed}:warp`);
   const coastNoise = createNoise(`${seed}:coast`);
   const detailNoise = createNoise(`${seed}:detail`);
+  const microNoise = createNoise(`${seed}:micro`);
   const elevationNoise = createNoise(`${seed}:elevation`);
   const random = createRandom(`${seed}:landmarks`);
   const world: World = [];
-  const centerX = 49.5 + (random() - 0.5) * 6;
-  const centerY = 49.5 + (random() - 0.5) * 6;
-  const radiusX = 30 + random() * 5;
-  const radiusY = 27 + random() * 8;
+  const scale = WORLD_SIZE / REFERENCE_WORLD_SIZE;
+  const centerX = (49.5 + (random() - 0.5) * 6) * scale;
+  const centerY = (49.5 + (random() - 0.5) * 6) * scale;
+  const islandSize = 0.72 + random() * 0.46;
+  const radiusX = (30 + random() * 5) * scale * islandSize;
+  const radiusY = (27 + random() * 8) * scale * islandSize;
   const landmasses: Landmass[] = [
     {
       centerX,
@@ -61,7 +77,7 @@ export function generateWorld(seed: string): World {
       radiusX,
       radiusY,
       rotation: random() * Math.PI,
-      warp: 3.5 + random() * 2.5,
+      warp: (3.5 + random() * 2.5) * scale * islandSize,
     },
   ];
 
@@ -75,7 +91,7 @@ export function generateWorld(seed: string): World {
       radiusX: radiusX * (0.2 + random() * 0.1),
       radiusY: radiusY * (0.2 + random() * 0.1),
       rotation: angle + (random() - 0.5) * 0.8,
-      warp: 1.5 + random() * 1.5,
+      warp: (1.5 + random() * 1.5) * scale * islandSize,
     });
   }
 
@@ -87,30 +103,30 @@ export function generateWorld(seed: string): World {
       const distance = 1.18 + index * 0.12 + random() * 0.08;
       const islandCenterX = centerX + Math.cos(angle) * radiusX * distance;
       const islandCenterY = centerY + Math.sin(angle) * radiusY * distance;
-      const islandSize = 3.5 + random() * 3.5;
+      const islandRadius = (3.5 + random() * 3.5) * scale * islandSize;
       const island: Landmass = {
         centerX: islandCenterX,
         centerY: islandCenterY,
-        radiusX: islandSize * (0.8 + random() * 0.6),
-        radiusY: islandSize * (0.65 + random() * 0.6),
+        radiusX: islandRadius * (0.8 + random() * 0.6),
+        radiusY: islandRadius * (0.65 + random() * 0.6),
         rotation: random() * Math.PI,
-        warp: 0.8 + random() * 1.2,
+        warp: (0.8 + random() * 1.2) * scale * islandSize,
       };
       const cosine = Math.cos(island.rotation);
       const sine = Math.sin(island.rotation);
       const extentX =
         Math.sqrt((island.radiusX * cosine) ** 2 + (island.radiusY * sine) ** 2) +
         island.warp +
-        3;
+        3 * scale;
       const extentY =
         Math.sqrt((island.radiusX * sine) ** 2 + (island.radiusY * cosine) ** 2) +
         island.warp +
-        3;
+        3 * scale;
       if (
-        islandCenterX - extentX < 2 ||
-        islandCenterX + extentX > WORLD_SIZE - 3 ||
-        islandCenterY - extentY < 2 ||
-        islandCenterY + extentY > WORLD_SIZE - 3
+        islandCenterX - extentX < 2 * scale ||
+        islandCenterX + extentX > WORLD_SIZE - 3 * scale ||
+        islandCenterY - extentY < 2 * scale ||
+        islandCenterY + extentY > WORLD_SIZE - 3 * scale
       ) {
         continue;
       }
@@ -119,20 +135,59 @@ export function generateWorld(seed: string): World {
     }
   }
 
+  const mainIsland = landmasses[0];
+  const bayCount = 3 + Math.floor(random() * 4);
+  const bays: Bay[] = [];
+  for (let index = 0; index < bayCount; index += 1) {
+    const angle = random() * Math.PI * 2;
+    const localX = mainIsland.radiusX * Math.cos(angle);
+    const localY = mainIsland.radiusY * Math.sin(angle);
+    const cosine = Math.cos(mainIsland.rotation);
+    const sine = Math.sin(mainIsland.rotation);
+    const tangentX = -mainIsland.radiusX * Math.sin(angle);
+    const tangentY = mainIsland.radiusY * Math.cos(angle);
+    const inset = 0.72 + random() * 0.17;
+    const size = Math.min(mainIsland.radiusX, mainIsland.radiusY);
+
+    bays.push({
+      centerX: mainIsland.centerX + (localX * cosine - localY * sine) * inset,
+      centerY: mainIsland.centerY + (localX * sine + localY * cosine) * inset,
+      radiusX: size * (0.16 + random() * 0.14),
+      radiusY: size * (0.28 + random() * 0.16),
+      rotation: mainIsland.rotation + Math.atan2(tangentY, tangentX),
+      depth: 0.55 + random() * 0.32,
+    });
+  }
+
   for (let y = 0; y < WORLD_SIZE; y += 1) {
     const row: Terrain[] = [];
     for (let x = 0; x < WORLD_SIZE; x += 1) {
+      const sampleX = x / scale;
+      const sampleY = y / scale;
       let landScore = Number.NEGATIVE_INFINITY;
-      for (const landmass of landmasses) {
-        const warpX = (warpNoise(x / 13 + 19, y / 13 - 7) - 0.5) * landmass.warp;
-        const warpY = (warpNoise(x / 13 - 37, y / 13 + 23) - 0.5) * landmass.warp;
+      for (let index = 0; index < landmasses.length; index += 1) {
+        const landmass = landmasses[index];
+        const warpX = (warpNoise(sampleX / 13 + 19, sampleY / 13 - 7) - 0.5) * landmass.warp;
+        const warpY = (warpNoise(sampleX / 13 - 37, sampleY / 13 + 23) - 0.5) * landmass.warp;
         const score = 1 - ellipseDistance(x + warpX, y + warpY, landmass);
         landScore = Math.max(landScore, score);
       }
 
-      const broadShape = fractalNoise(coastNoise, x, y);
-      const fineShape = detailNoise(x / 5, y / 5);
-      const boundaryNoise = (broadShape - 0.5) * 0.52 + (fineShape - 0.5) * 0.12;
+      if (ellipseDistance(x, y, mainIsland) < 1.2) {
+        for (const bay of bays) {
+          const distance = ellipseDistance(x, y, bay);
+          const cut = 1 - smoothstep(distance);
+          landScore -= bay.depth * cut;
+        }
+      }
+
+      const broadShape = fractalNoise(coastNoise, sampleX, sampleY);
+      const fineShape = detailNoise(sampleX / 5, sampleY / 5);
+      const microShape = microNoise(sampleX / 2.5, sampleY / 2.5);
+      const boundaryNoise =
+        (broadShape - 0.5) * 0.7 +
+        (fineShape - 0.5) * 0.24 +
+        (microShape - 0.5) * 0.15;
       const coastline = 0.18 - landScore - boundaryNoise;
 
       if (coastline > 0.035) {
@@ -145,8 +200,8 @@ export function generateWorld(seed: string): World {
         continue;
       }
 
-      const elevation = landScore + (fractalNoise(elevationNoise, x, y) - 0.5) * 0.35;
-      const vegetation = detailNoise(x / 8 + 101, y / 8 - 41);
+      const elevation = landScore + (fractalNoise(elevationNoise, sampleX, sampleY) - 0.5) * 0.35;
+      const vegetation = detailNoise(sampleX / 8 + 101, sampleY / 8 - 41);
       if (elevation > 0.43 && broadShape > 0.48) {
         row.push("mountain");
       } else if (vegetation > 0.54) {

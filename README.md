@@ -1,6 +1,6 @@
 # Wild Isle
 
-A tiny island generator with no runtime dependencies, built with HTML Canvas and TypeScript.
+A tiny island generator with no runtime dependencies, built with HTML Canvas and TypeScript. It creates seeded 200 × 200 tile worlds with varied island sizes and smoothly cut, irregular coastlines.
 
 ## Run locally
 

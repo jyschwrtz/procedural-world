@@ -76,6 +76,7 @@ h1 em { color: var(--accent); font-weight: 500; }
   border: 1px solid #35443e;
   background: #172321;
   box-shadow: 0 18px 55px rgba(0, 0, 0, .22);
+  container-type: inline-size;
 }
 canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
 .map-corner { position: absolute; z-index: 1; width: 9px; height: 9px; border-color: #b7c888; border-style: solid; opacity: .8; pointer-events: none; }
@@ -86,7 +87,7 @@ canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelate
 .map-compass { position: absolute; top: 20px; right: 20px; display: grid; justify-items: center; gap: 3px; color: #f0ebd5; font: 9px "SFMono-Regular", Consolas, monospace; text-shadow: 0 1px 3px #14211e; }
 .map-compass svg { width: 16px; height: 20px; }
 .map-scale { position: absolute; bottom: 17px; left: 20px; display: flex; align-items: center; gap: 7px; color: #f0ebd5; font: 8px "SFMono-Regular", Consolas, monospace; text-shadow: 0 1px 3px #14211e; }
-.map-scale i { width: 38px; height: 5px; border: 1px solid #f0ebd5; border-top: 0; }
+.map-scale i { width: 25cqw; height: 5px; border: 1px solid #f0ebd5; border-top: 0; }
 .map-caption { display: flex; justify-content: space-between; padding-top: 12px; color: #718078; font-size: 8px; }
 .map-caption strong { color: #b2bcae; font-weight: 400; }
 

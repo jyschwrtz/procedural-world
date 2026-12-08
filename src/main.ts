@@ -17,6 +17,7 @@ const seedDisplay = getElement<HTMLElement>("#seed-display");
 const timeDisplay = getElement<HTMLElement>("#time-display");
 const worldName = getElement<HTMLElement>("#world-name");
 const mapStatus = getElement<HTMLElement>("#map-status");
+const mapScaleLabel = getElement<HTMLElement>("#map-scale-label");
 
 const islandNames = [
   "The Faraway Isles",
@@ -51,6 +52,7 @@ function generate(): void {
   }).format(new Date()).toUpperCase();
   canvas.setAttribute("aria-label", `Procedurally generated island map for seed ${seed}`);
   mapStatus.textContent = `${WORLD_SIZE} × ${WORLD_SIZE} TILES`;
+  mapScaleLabel.textContent = `${WORLD_SIZE / 4} TILES`;
 }
 
 generateButton.addEventListener("click", generate);
