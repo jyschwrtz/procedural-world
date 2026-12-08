@@ -64,4 +64,4 @@ Each land tile adds a small amount of runoff, influenced by moisture. Runoff is 
 
 ## Canvas detail
 
-The renderer adds small biome-aware tree canopies, grass tufts, and elevation-dependent rock facets over the terrain colors. Neighboring elevations produce directional hill shading, while shallow-water tint and broken foam marks emphasize the coast. These marks are drawn in `src/render.ts` from the generated tile fields and stable coordinate hashes, keeping the renderer separate from world generation.
+The renderer adds biome-aware trees with overlapping crowns in dense woodland, grass tufts, and elevation-dependent rock facets over the terrain colors. Trees are drawn back-to-front by row and can extend into the tile above, creating a light angled-perspective effect. Neighboring elevations produce directional hill shading, while shallow-water tint and broken foam marks emphasize the coast. These marks are drawn in `src/render.ts` from the generated tile fields and stable coordinate hashes, keeping the renderer separate from world generation.

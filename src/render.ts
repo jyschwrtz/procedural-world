@@ -78,8 +78,8 @@ function drawTree(
   biome: Biome,
   salt: number,
 ): void {
-  const centerX = x + 0.25 + randomAt(x, y, salt) * 0.5;
-  const scale = 0.8 + randomAt(x, y, salt + 1) * 0.35;
+  const centerX = x + 0.41 + randomAt(x, y, salt) * 0.18;
+  const scale = 1.55 + randomAt(x, y, salt + 1) * 0.65;
   const conifer = biome === "taiga";
   const shadow =
     biome === "rainforest" ? "#174a34" : biome === "taiga" ? "#24583f" : "#28553a";
@@ -89,40 +89,47 @@ function drawTree(
     biome === "rainforest" ? "#559256" : biome === "taiga" ? "#6d9a5d" : "#77a263";
 
   context.fillStyle = "#725b3c";
-  context.fillRect(centerX - 0.025, y + 0.57, 0.05, 0.17);
+  context.fillRect(centerX - 0.05, y + 0.66, 0.1, 0.38);
   context.fillStyle = shadow;
   if (conifer) {
     context.beginPath();
-    context.moveTo(centerX, y + 0.16);
-    context.lineTo(centerX - 0.22 * scale, y + 0.61);
-    context.lineTo(centerX + 0.22 * scale, y + 0.61);
+    context.moveTo(centerX, y - 0.48);
+    context.lineTo(centerX - 0.4 * scale, y + 0.72);
+    context.lineTo(centerX + 0.4 * scale, y + 0.72);
     context.closePath();
     context.fill();
+    context.fillStyle = canopy;
     context.beginPath();
-    context.moveTo(centerX, y + 0.32);
-    context.lineTo(centerX - 0.27 * scale, y + 0.69);
-    context.lineTo(centerX + 0.27 * scale, y + 0.69);
+    context.moveTo(centerX, y - 0.08);
+    context.lineTo(centerX - 0.5 * scale, y + 0.9);
+    context.lineTo(centerX + 0.5 * scale, y + 0.9);
     context.closePath();
     context.fill();
     context.fillStyle = highlight;
     context.beginPath();
-    context.moveTo(centerX - 0.015, y + 0.19);
-    context.lineTo(centerX - 0.16 * scale, y + 0.55);
-    context.lineTo(centerX + 0.015, y + 0.53);
+    context.moveTo(centerX - 0.03, y - 0.38);
+    context.lineTo(centerX - 0.32 * scale, y + 0.65);
+    context.lineTo(centerX + 0.02, y + 0.62);
     context.closePath();
     context.fill();
     return;
   }
 
+  context.fillStyle = shadow;
+  context.beginPath();
+  context.ellipse(centerX, y + 0.16, 0.38 * scale, 0.42 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX - 0.22 * scale, y + 0.39, 0.28 * scale, 0.34 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX + 0.22 * scale, y + 0.39, 0.28 * scale, 0.34 * scale, 0, 0, Math.PI * 2);
+  context.fill();
   context.fillStyle = canopy;
   context.beginPath();
-  context.ellipse(centerX, y + 0.43, 0.22 * scale, 0.19 * scale, 0, 0, Math.PI * 2);
-  context.ellipse(centerX - 0.11, y + 0.49, 0.15 * scale, 0.14 * scale, 0, 0, Math.PI * 2);
-  context.ellipse(centerX + 0.12, y + 0.49, 0.15 * scale, 0.14 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX - 0.02, y + 0.12, 0.32 * scale, 0.34 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX - 0.2 * scale, y + 0.35, 0.22 * scale, 0.26 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX + 0.2 * scale, y + 0.35, 0.22 * scale, 0.26 * scale, 0, 0, Math.PI * 2);
   context.fill();
   context.fillStyle = highlight;
   context.beginPath();
-  context.ellipse(centerX - 0.055, y + 0.38, 0.11 * scale, 0.085 * scale, -0.3, 0, Math.PI * 2);
+  context.ellipse(centerX - 0.16 * scale, y - 0.02, 0.16 * scale, 0.12 * scale, -0.3, 0, Math.PI * 2);
   context.fill();
 }
 
@@ -137,9 +144,9 @@ function drawGrass(
   if (!color) return;
 
   const startX = x + 0.2 + randomAt(x, y, salt) * 0.6;
-  const height = 0.2 + randomAt(x, y, salt + 1) * 0.18;
+  const height = 0.27 + randomAt(x, y, salt + 1) * 0.2;
   context.strokeStyle = color;
-  context.lineWidth = 0.085;
+  context.lineWidth = 0.11;
   context.lineCap = "round";
   context.beginPath();
   context.moveTo(startX - 0.11, y + 0.83);
@@ -159,7 +166,7 @@ function drawRock(
 ): void {
   const rockX = x + 0.2 + randomAt(x, y, salt) * 0.6;
   const rockY = y + 0.55 + randomAt(x, y, salt + 1) * 0.27;
-  const size = 0.16 + randomAt(x, y, salt + 2) * 0.1;
+  const size = 0.24 + randomAt(x, y, salt + 2) * 0.08;
   context.fillStyle = "#6e766d";
   context.beginPath();
   context.moveTo(rockX - size, rockY + size * 0.25);
@@ -191,10 +198,12 @@ function drawLandDetails(
       if (
         TREE_BIOMES.has(tile.biome) &&
         tile.vegetationPattern > 1 - tile.vegetationDensity &&
-        randomAt(x, y, 4) < 0.82
+        randomAt(x, y, 4) < 0.58
       ) {
         drawTree(context, x, y, tile.biome, 5);
-        if (tile.biome === "rainforest" && randomAt(x, y, 8) > 0.48) {
+        const secondTreeChance =
+          tile.biome === "rainforest" ? 0.3 : tile.biome === "temperate-forest" ? 0.1 : 0;
+        if (randomAt(x, y, 8) > 1 - secondTreeChance) {
           drawTree(context, x, y, tile.biome, 9);
         }
       } else if (
@@ -207,13 +216,13 @@ function drawLandDetails(
 
       const rockChance =
         tile.terrain === "mountain"
-          ? 0.27
+          ? 0.22
           : tile.terrain === "highlands"
-            ? 0.18
+            ? 0.14
             : tile.terrain === "hills"
-              ? 0.09
+              ? 0.07
               : tile.biome === "alpine"
-                ? 0.22
+                ? 0.16
                 : 0;
       if (rockChance > 0 && randomAt(x, y, 20) < rockChance) {
         drawRock(context, x, y, 21);
