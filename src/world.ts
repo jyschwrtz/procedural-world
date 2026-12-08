@@ -3,8 +3,29 @@ import { createNoise, createRandom } from "./random.js";
 export const WORLD_SIZE = 100;
 const REFERENCE_WORLD_SIZE = 100;
 
-export type Terrain = "ocean" | "beach" | "grassland" | "forest" | "mountain";
-export type World = Terrain[][];
+export type Terrain =
+  | "ocean"
+  | "beach"
+  | "grassland"
+  | "forest"
+  | "hills"
+  | "highlands"
+  | "mountain";
+
+export interface WorldTile {
+  terrain: Terrain;
+  elevation: number;
+}
+
+export type World = WorldTile[][];
+
+const TERRAIN_THRESHOLDS = {
+  hills: 0.39,
+  highlands: 0.57,
+  mountain: 0.72,
+  forestRegion: 0.58,
+  forestMaxElevation: 0.62,
+};
 
 interface Ellipse {
   centerX: number;
@@ -39,6 +60,22 @@ function fractalNoise(
   );
 }
 
+function multiScaleNoise(
+  noise: (x: number, y: number) => number,
+  x: number,
+  y: number,
+): number {
+  return (
+    noise(x / 30, y / 30) * 0.6 +
+    noise(x / 12 + 31, y / 12 - 17) * 0.28 +
+    noise(x / 4 + 73, y / 4 + 29) * 0.12
+  );
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
 function ellipseDistance(
   x: number,
   y: number,
@@ -62,7 +99,12 @@ export function generateWorld(seed: string): World {
   const detailNoise = createNoise(`${seed}:detail`);
   const microNoise = createNoise(`${seed}:micro`);
   const elevationNoise = createNoise(`${seed}:elevation`);
+  const regionNoise = createNoise(`${seed}:regions`);
+  const ridgeNoise = createNoise(`${seed}:ridges`);
   const random = createRandom(`${seed}:landmarks`);
+  const rangeAngle = createRandom(`${seed}:range-direction`)() * Math.PI;
+  const rangeCosine = Math.cos(rangeAngle);
+  const rangeSine = Math.sin(rangeAngle);
   const world: World = [];
   const scale = WORLD_SIZE / REFERENCE_WORLD_SIZE;
   const centerX = (49.5 + (random() - 0.5) * 6) * scale;
@@ -160,7 +202,7 @@ export function generateWorld(seed: string): World {
   }
 
   for (let y = 0; y < WORLD_SIZE; y += 1) {
-    const row: Terrain[] = [];
+    const row: WorldTile[] = [];
     for (let x = 0; x < WORLD_SIZE; x += 1) {
       const sampleX = x / scale;
       const sampleY = y / scale;
@@ -191,24 +233,50 @@ export function generateWorld(seed: string): World {
       const coastline = 0.18 - landScore - boundaryNoise;
 
       if (coastline > 0.035) {
-        row.push("ocean");
+        row.push({ terrain: "ocean", elevation: -0.15 });
         continue;
       }
 
       if (coastline > -0.07) {
-        row.push("beach");
+        row.push({ terrain: "beach", elevation: 0.04 });
         continue;
       }
 
-      const elevation = landScore + (fractalNoise(elevationNoise, sampleX, sampleY) - 0.5) * 0.35;
-      const vegetation = detailNoise(sampleX / 8 + 101, sampleY / 8 - 41);
-      if (elevation > 0.43 && broadShape > 0.48) {
-        row.push("mountain");
-      } else if (vegetation > 0.54) {
-        row.push("forest");
+      const elevationField = multiScaleNoise(elevationNoise, sampleX, sampleY);
+      const forestRegion = multiScaleNoise(regionNoise, sampleX, sampleY);
+      const offsetX = sampleX - centerX / scale;
+      const offsetY = sampleY - centerY / scale;
+      const rangeX = offsetX * rangeCosine + offsetY * rangeSine;
+      const rangeY = -offsetX * rangeSine + offsetY * rangeCosine;
+      const ridgeSignal = ridgeNoise(rangeX / 24, rangeY / 8);
+      const ridgeStrength = 1 - Math.abs(ridgeSignal * 2 - 1);
+      const inlandness = smoothstep((landScore - 0.12) / 0.72);
+      const ridgeLift = Math.max(0, ridgeStrength - 0.58) * 0.65;
+      const elevation = clamp(
+        0.07 + inlandness * 0.3 + elevationField * 0.5 + ridgeLift,
+        0,
+        1,
+      );
+
+      let terrain: Terrain;
+      if (elevation >= TERRAIN_THRESHOLDS.mountain) {
+        terrain = "mountain";
+      } else if (elevation >= TERRAIN_THRESHOLDS.highlands) {
+        terrain = "highlands";
+      } else if (elevation >= TERRAIN_THRESHOLDS.hills) {
+        terrain = "hills";
       } else {
-        row.push("grassland");
+        terrain = "grassland";
       }
+
+      if (
+        elevation < TERRAIN_THRESHOLDS.forestMaxElevation &&
+        forestRegion > TERRAIN_THRESHOLDS.forestRegion
+      ) {
+        terrain = "forest";
+      }
+
+      row.push({ terrain, elevation });
     }
     world.push(row);
   }

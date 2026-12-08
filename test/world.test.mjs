@@ -6,19 +6,52 @@ test(`generates a reproducible ${WORLD_SIZE} by ${WORLD_SIZE} world with every t
   const world = generateWorld("724193");
   assert.equal(world.length, WORLD_SIZE);
   assert(world.every((row) => row.length === WORLD_SIZE));
-  assert(world[0].every((tile) => tile === "ocean"));
-  assert(world.at(-1).every((tile) => tile === "ocean"));
-  assert(world.every((row) => row[0] === "ocean" && row.at(-1) === "ocean"));
+  assert(world[0].every((tile) => tile.terrain === "ocean"));
+  assert(world.at(-1).every((tile) => tile.terrain === "ocean"));
+  assert(world.every((row) => row[0].terrain === "ocean" && row.at(-1).terrain === "ocean"));
   assert.deepEqual(world, generateWorld("724193"));
 
-  const terrain = new Set(world.flat());
-  for (const kind of ["ocean", "beach", "grassland", "forest", "mountain"]) {
+  const terrain = new Set(world.flat().map((tile) => tile.terrain));
+  for (const kind of ["ocean", "beach", "grassland", "forest", "hills", "highlands", "mountain"]) {
     assert(terrain.has(kind), `missing terrain type: ${kind}`);
+  }
+
+  for (const tile of world.flat()) {
+    assert(Number.isFinite(tile.elevation));
+    if (tile.terrain === "ocean") {
+      assert(tile.elevation < 0);
+    } else {
+      assert(tile.elevation >= 0 && tile.elevation <= 1);
+    }
   }
 });
 
 test("different seeds produce different worlds", () => {
   assert.notDeepEqual(generateWorld("724193"), generateWorld("724194"));
+});
+
+test("neighboring land elevations transition smoothly", () => {
+  const world = generateWorld("724193");
+  let totalDifference = 0;
+  let neighborPairs = 0;
+
+  for (let y = 0; y < world.length; y += 1) {
+    for (let x = 0; x < world[y].length; x += 1) {
+      const tile = world[y][x];
+      if (tile.terrain === "ocean" || tile.terrain === "beach") continue;
+
+      for (const [nextX, nextY] of [[x + 1, y], [x, y + 1]]) {
+        if (nextX >= world[y].length || nextY >= world.length) continue;
+        const neighbor = world[nextY][nextX];
+        if (neighbor.terrain === "ocean" || neighbor.terrain === "beach") continue;
+
+        totalDifference += Math.abs(tile.elevation - neighbor.elevation);
+        neighborPairs += 1;
+      }
+    }
+  }
+
+  assert(totalDifference / neighborPairs < 0.1);
 });
 
 test("the coastline has frequent, irregular inlets", () => {
@@ -28,13 +61,13 @@ test("the coastline has frequent, irregular inlets", () => {
 
   for (let y = 1; y < world.length - 1; y += 1) {
     for (let x = 1; x < world[y].length - 1; x += 1) {
-      if (world[y][x] === "ocean") continue;
+      if (world[y][x].terrain === "ocean") continue;
       landTiles += 1;
       if (
-        world[y - 1][x] === "ocean" ||
-        world[y + 1][x] === "ocean" ||
-        world[y][x - 1] === "ocean" ||
-        world[y][x + 1] === "ocean"
+        world[y - 1][x].terrain === "ocean" ||
+        world[y + 1][x].terrain === "ocean" ||
+        world[y][x - 1].terrain === "ocean" ||
+        world[y][x + 1].terrain === "ocean"
       ) {
         shorelineTiles += 1;
       }
@@ -46,7 +79,7 @@ test("the coastline has frequent, irregular inlets", () => {
 
 test("island land area varies significantly by seed", () => {
   const landAreas = Array.from({ length: 12 }, (_, index) =>
-    generateWorld(`size-${index}`).flat().filter((tile) => tile !== "ocean").length,
+    generateWorld(`size-${index}`).flat().filter((tile) => tile.terrain !== "ocean").length,
   );
   const sizeRatio = Math.max(...landAreas) / Math.min(...landAreas);
 
@@ -64,7 +97,7 @@ test("some seeds produce smaller, separate offshore islands", () => {
     for (let y = 0; y < world.length; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const start = y * width + x;
-        if (world[y][x] === "ocean" || visited.has(start)) continue;
+        if (world[y][x].terrain === "ocean" || visited.has(start)) continue;
 
         let size = 0;
         const pending = [start];
@@ -85,7 +118,7 @@ test("some seeds produce smaller, separate offshore islands", () => {
               nextX >= width ||
               nextY < 0 ||
               nextY >= world.length ||
-              world[nextY][nextX] === "ocean"
+              world[nextY][nextX].terrain === "ocean"
             ) {
               continue;
             }

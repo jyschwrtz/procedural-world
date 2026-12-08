@@ -7,6 +7,8 @@ const COLORS: Record<Terrain, [number, number, number]> = {
   beach: [207, 183, 128],
   grassland: [137, 171, 108],
   forest: [53, 112, 77],
+  hills: [174, 153, 100],
+  highlands: [118, 145, 131],
   mountain: [157, 162, 145],
 };
 
@@ -28,7 +30,7 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const terrain = world[y][x];
+      const terrain = world[y][x].terrain;
       const color = COLORS[terrain];
       const variation = (hash(x, y) % 17) - 8;
       const offset = (y * width + x) * 4;
