@@ -29,6 +29,15 @@ const VEGETATION_COLORS: Partial<Record<Biome, [number, number, number]>> = {
   alpine: [126, 133, 128],
 };
 
+const TREE_BIOMES = new Set<Biome>(["taiga", "temperate-forest", "rainforest"]);
+const GRASS_COLORS: Partial<Record<Biome, string>> = {
+  tundra: "#c2cbb3",
+  grassland: "#d1d58e",
+  savanna: "#ddc878",
+  desert: "#d2b778",
+  alpine: "#d0d5c9",
+};
+
 function hash(x: number, y: number): number {
   let value = Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263);
   value = Math.imul(value ^ (value >>> 13), 1274126177);
@@ -41,6 +50,226 @@ function riverColorAtElevation(elevation: number): string {
     Math.round(channel + (RIVER_HIGHLAND_COLOR[index] - channel) * blend),
   );
   return `rgb(${color.join(",")})`;
+}
+
+function randomAt(x: number, y: number, salt: number): number {
+  return hash(x + salt * 977, y - salt * 131) / 4294967296;
+}
+
+function isLandTile(world: World, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || y >= world.length || x >= world[y].length) return false;
+  const terrain = world[y][x].terrain;
+  return terrain !== "ocean" && terrain !== "beach";
+}
+
+function hasNeighbor(world: World, x: number, y: number, terrain: "ocean" | "beach"): boolean {
+  return (
+    world[y - 1]?.[x]?.terrain === terrain ||
+    world[y + 1]?.[x]?.terrain === terrain ||
+    world[y]?.[x - 1]?.terrain === terrain ||
+    world[y]?.[x + 1]?.terrain === terrain
+  );
+}
+
+function drawTree(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  biome: Biome,
+  salt: number,
+): void {
+  const centerX = x + 0.25 + randomAt(x, y, salt) * 0.5;
+  const scale = 0.8 + randomAt(x, y, salt + 1) * 0.35;
+  const conifer = biome === "taiga";
+  const shadow =
+    biome === "rainforest" ? "#174a34" : biome === "taiga" ? "#24583f" : "#28553a";
+  const canopy =
+    biome === "rainforest" ? "#286b43" : biome === "taiga" ? "#3d7850" : "#477e4c";
+  const highlight =
+    biome === "rainforest" ? "#559256" : biome === "taiga" ? "#6d9a5d" : "#77a263";
+
+  context.fillStyle = "#725b3c";
+  context.fillRect(centerX - 0.025, y + 0.57, 0.05, 0.17);
+  context.fillStyle = shadow;
+  if (conifer) {
+    context.beginPath();
+    context.moveTo(centerX, y + 0.16);
+    context.lineTo(centerX - 0.22 * scale, y + 0.61);
+    context.lineTo(centerX + 0.22 * scale, y + 0.61);
+    context.closePath();
+    context.fill();
+    context.beginPath();
+    context.moveTo(centerX, y + 0.32);
+    context.lineTo(centerX - 0.27 * scale, y + 0.69);
+    context.lineTo(centerX + 0.27 * scale, y + 0.69);
+    context.closePath();
+    context.fill();
+    context.fillStyle = highlight;
+    context.beginPath();
+    context.moveTo(centerX - 0.015, y + 0.19);
+    context.lineTo(centerX - 0.16 * scale, y + 0.55);
+    context.lineTo(centerX + 0.015, y + 0.53);
+    context.closePath();
+    context.fill();
+    return;
+  }
+
+  context.fillStyle = canopy;
+  context.beginPath();
+  context.ellipse(centerX, y + 0.43, 0.22 * scale, 0.19 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX - 0.11, y + 0.49, 0.15 * scale, 0.14 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(centerX + 0.12, y + 0.49, 0.15 * scale, 0.14 * scale, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = highlight;
+  context.beginPath();
+  context.ellipse(centerX - 0.055, y + 0.38, 0.11 * scale, 0.085 * scale, -0.3, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawGrass(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  biome: Biome,
+  salt: number,
+): void {
+  const color = GRASS_COLORS[biome];
+  if (!color) return;
+
+  const startX = x + 0.2 + randomAt(x, y, salt) * 0.6;
+  const height = 0.2 + randomAt(x, y, salt + 1) * 0.18;
+  context.strokeStyle = color;
+  context.lineWidth = 0.085;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(startX - 0.11, y + 0.83);
+  context.lineTo(startX - 0.04, y + 0.83 - height * 0.7);
+  context.moveTo(startX, y + 0.84);
+  context.lineTo(startX + 0.015, y + 0.84 - height);
+  context.moveTo(startX + 0.1, y + 0.83);
+  context.lineTo(startX + 0.06, y + 0.83 - height * 0.75);
+  context.stroke();
+}
+
+function drawRock(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  salt: number,
+): void {
+  const rockX = x + 0.2 + randomAt(x, y, salt) * 0.6;
+  const rockY = y + 0.55 + randomAt(x, y, salt + 1) * 0.27;
+  const size = 0.16 + randomAt(x, y, salt + 2) * 0.1;
+  context.fillStyle = "#6e766d";
+  context.beginPath();
+  context.moveTo(rockX - size, rockY + size * 0.25);
+  context.lineTo(rockX - size * 0.55, rockY - size * 0.6);
+  context.lineTo(rockX + size * 0.2, rockY - size);
+  context.lineTo(rockX + size, rockY + size * 0.3);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#c0c2ae";
+  context.beginPath();
+  context.moveTo(rockX - size * 0.4, rockY - size * 0.38);
+  context.lineTo(rockX + size * 0.2, rockY - size);
+  context.lineTo(rockX + size * 0.5, rockY - size * 0.1);
+  context.closePath();
+  context.fill();
+}
+
+function drawLandDetails(
+  context: CanvasRenderingContext2D,
+  world: World,
+  width: number,
+  height: number,
+): void {
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const tile = world[y][x];
+      if (!isLandTile(world, x, y) || tile.waterFeature === "lake") continue;
+
+      if (
+        TREE_BIOMES.has(tile.biome) &&
+        tile.vegetationPattern > 1 - tile.vegetationDensity &&
+        randomAt(x, y, 4) < 0.82
+      ) {
+        drawTree(context, x, y, tile.biome, 5);
+        if (tile.biome === "rainforest" && randomAt(x, y, 8) > 0.48) {
+          drawTree(context, x, y, tile.biome, 9);
+        }
+      } else if (
+        GRASS_COLORS[tile.biome] &&
+        tile.vegetationPattern > 0.25 &&
+        randomAt(x, y, 12) < 0.18 + tile.vegetationDensity * 0.48
+      ) {
+        drawGrass(context, x, y, tile.biome, 13);
+      }
+
+      const rockChance =
+        tile.terrain === "mountain"
+          ? 0.27
+          : tile.terrain === "highlands"
+            ? 0.18
+            : tile.terrain === "hills"
+              ? 0.09
+              : tile.biome === "alpine"
+                ? 0.22
+                : 0;
+      if (rockChance > 0 && randomAt(x, y, 20) < rockChance) {
+        drawRock(context, x, y, 21);
+      }
+    }
+  }
+}
+
+function drawCoastlineDetails(
+  context: CanvasRenderingContext2D,
+  world: World,
+  width: number,
+  height: number,
+): void {
+  context.lineCap = "round";
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (world[y][x].terrain !== "ocean") continue;
+      const edges = [
+        { x: 0, y: -1 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: -1, y: 0 },
+      ];
+
+      for (let edge = 0; edge < edges.length; edge += 1) {
+        const { x: offsetX, y: offsetY } = edges[edge];
+        const nextX = x + offsetX;
+        const nextY = y + offsetY;
+        if (!isLandTile(world, nextX, nextY) && world[nextY]?.[nextX]?.terrain !== "beach") {
+          continue;
+        }
+        if (randomAt(x, y, 30 + edge) < 0.25) continue;
+
+        const along = 0.12 + randomAt(x, y, 34 + edge) * 0.45;
+        const length = 0.2 + randomAt(x, y, 38 + edge) * 0.3;
+        context.strokeStyle = `rgba(205, 226, 204, ${0.4 + randomAt(x, y, 42 + edge) * 0.3})`;
+        context.lineWidth = 0.1 + randomAt(x, y, 46 + edge) * 0.05;
+        context.beginPath();
+        if (offsetY === -1) {
+          context.moveTo(x + along, y + 0.04);
+          context.lineTo(x + along + length, y + 0.04);
+        } else if (offsetX === 1) {
+          context.moveTo(x + 0.96, y + along);
+          context.lineTo(x + 0.96, y + along + length);
+        } else if (offsetY === 1) {
+          context.moveTo(x + along, y + 0.96);
+          context.lineTo(x + along + length, y + 0.96);
+        } else {
+          context.moveTo(x + 0.04, y + along);
+          context.lineTo(x + 0.04, y + along + length);
+        }
+        context.stroke();
+      }
+    }
+  }
 }
 
 export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
@@ -56,16 +285,32 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const tile = world[y][x];
+      const shallowWater =
+        tile.terrain === "ocean" && hasNeighbor(world, x, y, "beach") ? 8 : 0;
+      const wetSand =
+        tile.terrain === "beach" && hasNeighbor(world, x, y, "ocean") ? 4 : 0;
       const hasVegetation = tile.vegetationPattern > 1 - tile.vegetationDensity;
       const color =
         tile.waterFeature === "lake"
           ? LAKE_COLOR
           : (hasVegetation && VEGETATION_COLORS[tile.biome]) || COLORS[tile.biome];
-      const reliefShade =
+      const elevationShade =
         tile.terrain === "ocean" || tile.terrain === "beach"
           ? 0
-          : Math.round((tile.elevation - 0.45) * 16);
-      const variation = (hash(x, y) % 17) - 8 + reliefShade;
+          : Math.round((tile.elevation - 0.35) * 14);
+      const west = isLandTile(world, x - 1, y) ? world[y][x - 1].elevation : tile.elevation;
+      const east = isLandTile(world, x + 1, y) ? world[y][x + 1].elevation : tile.elevation;
+      const north = isLandTile(world, x, y - 1) ? world[y - 1][x].elevation : tile.elevation;
+      const south = isLandTile(world, x, y + 1) ? world[y + 1][x].elevation : tile.elevation;
+      const hillshade =
+        tile.terrain === "ocean" || tile.terrain === "beach"
+          ? 0
+          : Math.max(
+              -12,
+              Math.min(12, Math.round(((west - east) + (north - south) * 0.7) * 210)),
+            );
+      const variation =
+        (hash(x, y) % 17) - 8 + elevationShade + hillshade + shallowWater + wetSand;
       const offset = (y * width + x) * 4;
       image.data[offset] = Math.max(0, Math.min(255, color[0] + variation));
       image.data[offset + 1] = Math.max(0, Math.min(255, color[1] + variation));
@@ -84,6 +329,8 @@ export function renderWorld(canvas: HTMLCanvasElement, world: World): void {
   context.scale(PIXELS_PER_TILE, PIXELS_PER_TILE);
   context.lineCap = "round";
   context.lineJoin = "round";
+  drawLandDetails(context, world, width, height);
+  drawCoastlineDetails(context, world, width, height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const tile = world[y][x];
